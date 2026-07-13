@@ -1,94 +1,125 @@
-import { NOT_FOUND } from "../error/error.js";
+import mongoose from "mongoose";
+import { BAD_REQUEST, NOT_FOUND } from "../error/error.js";
 import { LabCompleted } from "../models/labCompleted.model.js";
 import { User } from "../models/user.model.js";
 import { sendSuccess } from "../utils/responses.utils.js";
+import { OTP } from "../models/otp.model.js";
+import { deleteFromCloudinary } from "../services/cloudinary.service.js";
 
 export const getAllStudents = async (req, res) => {
+  const page = Math.max(1, Number(req.query.page)) || 1;
+  const limit = Math.max(1, Number(req.query.limit)) || 10;
+  const skip = limit * (page - 1);
 
-    const page = parseInt(req.query.page, 10) || 1;
-    const limit = parseInt(req.query.limit, 10) || 10;
-    const skip = limit * (page - 1)
+  const [students, totalStudents] = await Promise.all([
+    User.find({ role: "student" })
+      .select("-password -refreshToken")
+      .skip(skip)
+      .limit(limit),
+    User.countDocuments({ role: "student" }),
+  ]);
 
-    const students = await User.find({}).skip(skip).limit(limit);
-    const totalStudents = await User.countDocuments({}) 
-    if (!students || totalStudents === 0) {
-        throw new NOT_FOUND("No User Found")
-    }
-
-    sendSuccess({
-        res, 
-        message: "All Users Fetched successfully",
-        data: {
-            students,
-            pagination: {
-                totalStudents,
-                totalPages: Math.ceil(totalStudents / limit),
-                currentPage: page,
-                limit
-            }
-        }
-    })
-}
+  sendSuccess({
+    res,
+    message: "All Users Fetched successfully",
+    data: {
+      students,
+      pagination: {
+        totalStudents,
+        totalPages: Math.ceil(totalStudents / limit),
+        currentPage: page,
+        limit,
+      },
+    },
+  });
+};
 
 export const getStudentById = async (req, res) => {
-    const { studentId } = req.params;
+  const { studentId } = req.params;
 
-    const student = await User.findById(studentId);
-    if (!student) {
-        throw new NOT_FOUND("Student not found")
-    }
+  const student = await User.findById(studentId).select(
+    "-password -refreshToken",
+  );
+  if (!student) {
+    throw new NOT_FOUND("Student not found");
+  }
 
-    sendSuccess({
-        res,
-        message: "Student fetched successfully",
-        data: student
-    })
-}
+  sendSuccess({
+    res,
+    message: "Student fetched successfully",
+    data: student,
+  });
+};
 
 export const getCompletedLabsByStudent = async (req, res) => {
-    const { studentId } = req.params;
+  const { studentId } = req.params;
 
-    const labs = await LabCompleted.find({ completedBy: studentId }).populate("lab");
-    if (!labs || labs.length === 0) {
-        throw new NOT_FOUND("No completed labs found for this student")
-    }
+  const studentExists = await User.find({ _id: studentId, role: "student" });
+  if (!studentExists) {
+    throw new NOT_FOUND("Student not found");
+  }
 
-    sendSuccess({
-        res,
-        message: "Completed labs fetched successfully",
-        data: labs
-    })
-}
+  const labs = await LabCompleted.find({ completedBy: studentId }).populate(
+    "lab",
+  );
+
+  sendSuccess({
+    res,
+    message: "Completed labs fetched successfully",
+    data: labs,
+  });
+};
 
 export const toggleStudentStatus = async (req, res) => {
-    const { studentId } = req.params;
+  const { studentId } = req.params;
 
-    const student = await User.findById(studentId);
-    if (!student) {
-        throw new NOT_FOUND("Student not found")
-    }
+  const student = await User.findById(studentId);
+  if (!student) {
+    throw new NOT_FOUND("Student not found");
+  }
 
-    student.accountStatus = student.accountStatus === "active" ? "inactive" : "active";
-    await student.save();
+  const targetStatus =
+    student.accountStatus === "active" ? "inactive" : "active";
 
-    sendSuccess({
-        res,
-        message: `Student account status toggled to ${student.accountStatus}`,
-        data: student
-    })
-}
+  student.accountStatus = targetStatus;
+
+  if (targetStatus === "inactive") {
+    student.refreshToken = null;
+  }
+
+  await student.save();
+
+  sendSuccess({
+    res,
+    message: `Student account status toggled to ${student.accountStatus}`,
+  });
+};
 
 export const deleteStudentAccount = async (req, res) => {
-    const { studentId } = req.params;
+  const { studentId } = req.params;
 
-    const student = await User.findByIdAndDelete(studentId);
-    if (!student) {
-        throw new NOT_FOUND("Student not found")
-    }
+  const student = await User.findById(studentId);
+  if (!student) {
+    throw new NOT_FOUND("Student profile not found.");
+  }
 
-    sendSuccess({
-        res,
-        message: "Student account deleted successfully",
-        data: student
-    })
-}
+  if (student.role !== "student") {
+    throw new BAD_REQUEST(
+      "Access Denied. Cannot delete administrative personnel via this endpoint.",
+    );
+  }
+
+  if (student.profilePicture && student.profilePicture.profilePicPublicId) {
+    await deleteFromCloudinary(lab.image.labImagePublicId);
+  }
+
+  await LabCompleted.deleteMany({ completedBy: studentId });
+  await OTP.deleteMany({ createdBy: studentId });
+
+  await User.findByIdAndDelete(studentId);
+
+  sendSuccess({
+    res,
+    message: "Student account deleted successfully",
+  });
+};
