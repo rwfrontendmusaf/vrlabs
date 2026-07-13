@@ -1,5 +1,5 @@
-import jwt from "jsonwebtoken" 
+import jwt from "jsonwebtoken";
 
-export const verifyJwt = (token) =>  {
-    return jwt.verify(token, process.env.JWT_SECRET)
-}
+export const verifyJwt = (token) => {
+  return jwt.verify(token, process.env.JWT_SECRET);
+};

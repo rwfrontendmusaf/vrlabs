@@ -5,4 +5,11 @@ import UNAUTHINTICATED from "./unauthentication.error.js";
 import UNAUTHORIZED from "./unauthorized.error.js";
 import CustomError from "./custom.error.js";
 
-export {BAD_REQUEST,INTERNAL_SERVER_ERROR,NOT_FOUND,UNAUTHINTICATED,UNAUTHORIZED,CustomError}
+export {
+  BAD_REQUEST,
+  INTERNAL_SERVER_ERROR,
+  NOT_FOUND,
+  UNAUTHINTICATED,
+  UNAUTHORIZED,
+  CustomError,
+};
